@@ -14,8 +14,8 @@ The Go standard library is statically incorporated into `smart-frame-sorter.exe`
 ## golang.org/x/image
 
 - Project: Go supplementary image libraries
-- Version: v0.34.0, vendored subset
-- Source: https://github.com/golang/image/tree/v0.34.0
+- Version: v0.45.0, vendored subset
+- Source: https://github.com/golang/image/tree/v0.45.0
 - Local source: `third_party/x_image`
 - License: BSD-style Go license
 

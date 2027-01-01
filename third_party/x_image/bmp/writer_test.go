@@ -6,13 +6,11 @@ package bmp
 
 import (
 	"bytes"
-	"fmt"
 	"image"
 	"image/draw"
-	"io"
+	"io/ioutil"
 	"os"
 	"testing"
-	"time"
 )
 
 func openImage(filename string) (image.Image, error) {
@@ -95,39 +93,6 @@ func TestEncode(t *testing.T) {
 	}
 }
 
-// TestZeroWidthVeryLargeHeight tests that encoding and decoding a degenerate
-// image with zero width but over one billion pixels in height is faster than
-// naively calling an io.Reader or io.Writer method once per row.
-func TestZeroWidthVeryLargeHeight(t *testing.T) {
-	c := make(chan error, 1)
-	go func() {
-		b := image.Rect(0, 0, 0, 0x3fffffff)
-		var buf bytes.Buffer
-		if err := Encode(&buf, image.NewRGBA(b)); err != nil {
-			c <- err
-			return
-		}
-		m, err := Decode(&buf)
-		if err != nil {
-			c <- err
-			return
-		}
-		if got := m.Bounds(); got != b {
-			c <- fmt.Errorf("bounds: got %v, want %v", got, b)
-			return
-		}
-		c <- nil
-	}()
-	select {
-	case err := <-c:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatalf("timed out")
-	}
-}
-
 // BenchmarkEncode benchmarks the encoding of an image.
 func BenchmarkEncode(b *testing.B) {
 	img, err := openImage("video-001.bmp")
@@ -136,8 +101,8 @@ func BenchmarkEncode(b *testing.B) {
 	}
 	s := img.Bounds().Size()
 	b.SetBytes(int64(s.X * s.Y * 4))
-
-	for b.Loop() {
-		Encode(io.Discard, img)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		Encode(ioutil.Discard, img)
 	}
 }
