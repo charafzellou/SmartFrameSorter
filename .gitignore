@@ -18,10 +18,9 @@ profile.cov
 cpu.prof
 mem.prof
 
-# Ignore incidental Windows executables, but retain the offline binaries that
+# Ignore built Windows executables, but retain the offline FFmpeg binaries that
 # are part of this repository and are verified by release_test.go.
 *.exe
-!/smart-frame-sorter.exe
 !/ffmpeg/ffmpeg.exe
 !/ffmpeg/ffprobe.exe
 
@@ -47,6 +46,3 @@ Desktop.ini
 *.log
 *.tmp
 *.temp
-
-# Binaries and build artifacts
-smart-frame-sorter.exe

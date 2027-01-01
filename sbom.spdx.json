@@ -20,12 +20,6 @@
       "licenseConcluded": "AGPL-3.0-or-later",
       "licenseDeclared": "AGPL-3.0-or-later",
       "copyrightText": "Copyright (C) 2026 SmartFrameSorter contributors",
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "3f948c8cd0e87e0546074dfe16c6322a37d081745c5d2839690fb7789df97e57"
-        }
-      ],
       "primaryPackagePurpose": "APPLICATION"
     },
     {

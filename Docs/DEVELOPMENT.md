@@ -18,7 +18,7 @@ $env:GOPROXY = "off"
 go build -trimpath -ldflags="-s -w" -o smart-frame-sorter.exe ./src
 ```
 
-The release tests pin the expected SHA-256 of `smart-frame-sorter.exe`. If an intentional source or toolchain change produces a new release binary, update the expected hash in `release_test.go` as part of the reviewed release change.
+The executable is not committed, and its hash differs from commit to commit because Go records the revision in it. The tests therefore pin only the bundled FFmpeg programs and source archive; release checksums are written to `SHA256SUMS` when packaging.
 
 ## Run tests
 
@@ -47,7 +47,7 @@ Review `git diff` after formatting so unrelated work is not included.
 | `src/video.go` | FFmpeg discovery, probing, frame extraction, and video fingerprints. |
 | `src/output.go` | Staging, copying, manifests, galleries, and rollback. |
 | `src/main_test.go` | Functional and safety tests. |
-| `src/release_test.go` | License, SBOM, FFmpeg, source, and binary compliance checks. |
+| `src/release_test.go` | License, SBOM, FFmpeg, and source compliance checks. |
 | `third_party/x_image` | Vendored image codecs and their license. |
 | `ffmpeg` | Bundled Windows tools, build metadata, and license files. |
 | `scripts` | FFmpeg reproduction and release packaging scripts. |
