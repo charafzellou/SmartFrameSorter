@@ -1,84 +1,70 @@
 # SmartFrameSorter
 
-SmartFrameSorter is a fully offline Windows tool that groups visually similar images and MP4 videos within each person's files. It copies and renames the results without moving, changing, recompressing, or deleting the originals.
+SmartFrameSorter is an offline command-line image and MP4 video sorter written in Go. It groups visually similar files per person, then copies and renames them into new folders without changing the originals.
 
-The sorter uses perceptual image fingerprints and sampled video frames. It does **not** use cloud services, facial recognition, or semantic scene recognition.
+It compares perceptual fingerprints (perceptual hash, greyscale structure, edge directions and colour). It does not do face recognition, subject or background detection, or any other semantic recognition, and it uses no cloud service.
 
-## Highlights
+## Status
 
-- Keeps each person's media separate, based on the filename prefix before `_` or a space.
-- Processes images and MP4 videos independently.
-- Reads only files directly inside the source folder; it never scans subfolders.
-- Copies original media byte-for-byte into safely staged output folders.
-- Produces a CSV mapping and a completely local HTML review gallery for each media type.
-- Ships with a network-disabled FFmpeg build for offline MP4 frame extraction.
-- Refuses to overwrite non-empty output folders and rolls back failed finalization.
+The target platform is Windows x64. No release has been published yet, and `smart-frame-sorter.exe` is not committed, so build it from source first. Video sorting depends on `ffmpeg.exe` and `ffprobe.exe`, which are included in [`ffmpeg/`](ffmpeg/). The Go code compiles on other systems, but MP4 processing looks only for the `.exe` tool names, and other systems are not tested.
 
-## Get SmartFrameSorter
+## Build
 
-Download ready-to-run Windows x64 bundles from the project's [GitHub Releases page](https://github.com/charafzellou/SmartFrameSorter/releases). Keep `smart-frame-sorter.exe`, `Sort Images.bat`, and the bundled `ffmpeg` folder together.
-
-To build from source, see the [development guide](Docs/DEVELOPMENT.md). Go application sources live in [`src/`](src/), with the root `go.work` workspace coordinating the module.
-
-## Quick start
-
-1. Put the SmartFrameSorter bundle in the folder containing the media to sort.
-2. Name each media file with the person's name first, followed by `_` or a space. Examples: `alice_beach_edit1.jpeg` and `bob house 04.mp4`.
-3. Double-click `Sort Images.bat`.
-
-SmartFrameSorter creates two sibling folders:
-
-- `output-images` for grouped images.
-- `output-videos` for grouped MP4 files.
-
-Each output contains `manifest.csv` and a local `groups.html` gallery. Invalid or unusable files are recorded in `skipped.txt`. Copied media uses the name `person_X_Y.ext`, where `X` is the visual group and `Y` is the variation within that group.
-
-## Command-line examples
+Requires Go 1.24 or newer. The one dependency (`golang.org/x/image`) is included in the repository.
 
 ```powershell
-# Preview proposed names without creating output folders
-.\smart-frame-sorter.exe -dry-run
-
-# Use stricter matching
-.\smart-frame-sorter.exe -threshold 0.15
-
-# Choose output folders
-.\smart-frame-sorter.exe -image-output sorted-images -video-output sorted-videos
-
-# Treat only underscores as person-name separators
-.\smart-frame-sorter.exe -delimiter underscore
-
-# Use another local FFmpeg installation
-.\smart-frame-sorter.exe -ffmpeg-dir C:\path\to\ffmpeg
+go build -trimpath -ldflags="-s -w" -o smart-frame-sorter.exe ./src
 ```
 
-The default threshold is `0.18`; the usual useful range is `0.12` to `0.26`. Smaller values create stricter groups.
+## Sort a folder
 
-## Supported media
+1. Keep `smart-frame-sorter.exe`, `Sort Images.bat` and the `ffmpeg` folder together, in the folder that holds the media.
+2. Start each filename with a person's name followed by `_` or a space, for example `alice_beach_edit1.jpeg` or `bob house 04.mp4`. Files without a separator are skipped.
+3. Double-click `Sort Images.bat`, or run the program:
 
-Images: JPEG/JPG, PNG, WebP, TIFF, BMP, and GIF. Animated GIFs use the first frame, and JPEG EXIF rotation is respected.
+```powershell
+# Show the proposed names without creating anything
+.\smart-frame-sorter.exe -dry-run
 
-Videos: MP4 containers with common H.264, HEVC, AV1, MPEG-4, MPEG-1/2, MJPEG, VP8/9, ProRes, FFV1, raw-video, or DNxHD video. Unsupported or damaged files are skipped and reported.
+# Sort another folder with stricter grouping
+.\smart-frame-sorter.exe -source D:\Media\ToSort -threshold 0.15
+```
+
+Only files directly inside the source folder are read. Files are compared only with files of the same person and the same media type.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `-source` | `.` | Folder to read |
+| `-image-output` | `output-images` | Image destination, relative to the source folder |
+| `-video-output` | `output-videos` | Video destination, relative to the source folder |
+| `-threshold` | `0.18` | Between 0 and 1; smaller is stricter. Useful range 0.12 to 0.26 |
+| `-delimiter` | `auto` | `auto`, `underscore` or `space` |
+| `-ffmpeg-dir` | auto-detected | Folder with `ffmpeg.exe` and `ffprobe.exe` |
+| `-dry-run` | off | Print the grouping only |
+| `-output` | not set | Deprecated alias for `-image-output` |
+
+## Output
+
+Copies are named `person_X_Y.ext`, where `X` is the group and `Y` the position within it. Each output folder gets `manifest.csv` and a local `groups.html` gallery; skipped files are listed in `skipped.txt`. The program refuses to write into a non-empty output folder.
+
+## Supported files
+
+Images: JPEG, PNG, WebP, TIFF, BMP and GIF (first frame only). JPEG EXIF orientation is applied.
+
+Video: MP4 only, compared using frames taken at 10%, 50% and 90% of the duration. Which codecs decode depends on the FFmpeg build; the bundled one is a reduced, network-disabled FFmpeg 8.1.2.
+
+## Tests
+
+```powershell
+go test ./...
+```
+
+Run them on Windows: they execute the bundled `ffmpeg.exe` and check the pinned SHA-256 of the FFmpeg programs and source archive. The end-to-end MP4 test is skipped unless a full FFmpeg build is available to create sample videos (`C:\ffmpeg\bin\ffmpeg.exe`, or the path in `SMARTFRAMESORTER_TEST_FIXTURE_FFMPEG`).
 
 ## Documentation
 
-- [Documentation index](Docs/README.md)
-- [User guide](Docs/USER_GUIDE.md)
-- [Command-line reference](Docs/CLI_REFERENCE.md)
-- [Technical overview](Docs/TECHNICAL_OVERVIEW.md)
-- [Development and testing](Docs/DEVELOPMENT.md)
-- [Release process](Docs/RELEASING.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
+[User guide](Docs/USER_GUIDE.md), [command-line reference](Docs/CLI_REFERENCE.md), [technical overview](Docs/TECHNICAL_OVERVIEW.md), [development](Docs/DEVELOPMENT.md), [release process](Docs/RELEASING.md), [contributing](CONTRIBUTING.md), [security policy](SECURITY.md).
 
-## Offline and safety guarantees
+## Licence
 
-Media, thumbnails, filenames, and fingerprints are never uploaded. The Go program performs no network requests. The bundled FFmpeg 8.1.2 executables were compiled with network support disabled and expose only the `file` and `pipe` protocols.
-
-Originals are copied byte-for-byte. Both outputs are prepared in staging folders, and the run refuses to overwrite either non-empty output. See the [technical overview](Docs/TECHNICAL_OVERVIEW.md) for the comparison and output pipeline.
-
-## License
-
-SmartFrameSorter's original code is licensed under [GNU AGPL-3.0-or-later](LICENSE). Bundled dependencies retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the [SPDX SBOM](sbom.spdx.json).
-
-The bundled FFmpeg programs are separate command-line works licensed under `GPL-3.0-or-later`. Codec patent obligations vary by jurisdiction and intended use; commercial distributors should obtain jurisdiction-specific legal advice.
+Original code is licensed under [GNU AGPL-3.0-or-later](LICENSE). The code in `third_party/` and `vendor/` keeps its BSD-style Go licence. The bundled FFmpeg programs are separate works under GPL-3.0-or-later, with source in `release/sources/`. See [third-party notices](THIRD_PARTY_NOTICES.md) and the [SPDX SBOM](sbom.spdx.json). Codec patent obligations vary by jurisdiction and use.
