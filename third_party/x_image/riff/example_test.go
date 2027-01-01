@@ -7,6 +7,7 @@ package riff_test
 import (
 	"fmt"
 	"io"
+	"io/ioutil"
 	"log"
 	"strings"
 
@@ -59,7 +60,7 @@ func dump(r *riff.Reader, indent string) error {
 			}
 			continue
 		}
-		b, err := io.ReadAll(chunkData)
+		b, err := ioutil.ReadAll(chunkData)
 		if err != nil {
 			return err
 		}

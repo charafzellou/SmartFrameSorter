@@ -6,6 +6,7 @@ package tiff
 
 import (
 	"bytes"
+	"compress/bzip2"
 	"compress/zlib"
 	"encoding/binary"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"io/ioutil"
 	"os"
 	"sort"
 	"strings"
@@ -63,7 +65,7 @@ func TestNoCompression(t *testing.T) {
 
 // TestUnpackBits tests the decoding of PackBits-encoded data.
 func TestUnpackBits(t *testing.T) {
-	unpackBitsTests := []struct {
+	var unpackBitsTests = []struct {
 		compressed   string
 		uncompressed string
 	}{{
@@ -72,7 +74,7 @@ func TestUnpackBits(t *testing.T) {
 		"\xaa\xaa\xaa\x80\x00\x2a\xaa\xaa\xaa\xaa\x80\x00\x2a\x22\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa",
 	}}
 	for _, u := range unpackBitsTests {
-		buf, err := unpackBits(strings.NewReader(u.compressed))
+		buf, err := unpackBits(strings.NewReader(u.compressed), 1<<20)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +85,7 @@ func TestUnpackBits(t *testing.T) {
 }
 
 func TestShortBlockData(t *testing.T) {
-	b, err := io.ReadFile("../testdata/bw-uncompressed.tiff")
+	b, err := ioutil.ReadFile("../testdata/bw-uncompressed.tiff")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +111,7 @@ func TestShortBlockData(t *testing.T) {
 }
 
 func TestDecodeInvalidDataType(t *testing.T) {
-	b, err := io.ReadFile("../testdata/bw-uncompressed.tiff")
+	b, err := ioutil.ReadFile("../testdata/bw-uncompressed.tiff")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +236,7 @@ func TestDecodeCCITT(t *testing.T) {
 // TestDecodeTagOrder tests that a malformed image with unsorted IFD entries is
 // correctly rejected.
 func TestDecodeTagOrder(t *testing.T) {
-	data, err := io.ReadFile("../testdata/video-001.tiff")
+	data, err := ioutil.ReadFile("../testdata/video-001.tiff")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +254,7 @@ func TestDecodeTagOrder(t *testing.T) {
 // TestDecompress tests that decoding some TIFF images that use different
 // compression formats result in the same pixel data.
 func TestDecompress(t *testing.T) {
-	decompressTests := []string{
+	var decompressTests = []string{
 		"bw-uncompressed.tiff",
 		"bw-deflate.tiff",
 		"bw-packbits.tiff",
@@ -298,7 +300,7 @@ func replace(src []byte, find, repl string) ([]byte, error) {
 // cause a crash.
 // Issue 10711.
 func TestZeroBitsPerSample(t *testing.T) {
-	b0, err := io.ReadFile(testdataDir + "bw-deflate.tiff")
+	b0, err := ioutil.ReadFile(testdataDir + "bw-deflate.tiff")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,8 +310,7 @@ func TestZeroBitsPerSample(t *testing.T) {
 	// 03 00: data type (short, or uint16)
 	// 01 00 00 00: count
 	// ?? 00 00 00: value (1 -> 0)
-	b1, err := replace(
-		b0,
+	b1, err := replace(b0,
 		"02 01 03 00 01 00 00 00 01 00 00 00",
 		"02 01 03 00 01 00 00 00 00 00 00 00",
 	)
@@ -327,7 +328,7 @@ func TestZeroBitsPerSample(t *testing.T) {
 // the data available.
 // Issue 10712
 func TestTileTooBig(t *testing.T) {
-	b0, err := io.ReadFile(testdataDir + "video-001-tile-64x64.tiff")
+	b0, err := ioutil.ReadFile(testdataDir + "video-001-tile-64x64.tiff")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,8 +340,7 @@ func TestTileTooBig(t *testing.T) {
 	// 01 00 00 00: count
 	// xx 00 00 00: value (0x40 -> 0x44: a wider tile consumes more data
 	// than is available)
-	b1, err := replace(
-		b0,
+	b1, err := replace(b0,
 		"42 01 03 00 01 00 00 00 40 00 00 00",
 		"42 01 03 00 01 00 00 00 44 00 00 00",
 	)
@@ -357,8 +357,7 @@ func TestTileTooBig(t *testing.T) {
 	// 03 00: data type (short, or uint16)
 	// 01 00 00 00: count
 	// xx 00 00 00: value (2 -> 1: 2 = horizontal, 1 = none)
-	b2, err := replace(
-		b1,
+	b2, err := replace(b1,
 		"3d 01 03 00 01 00 00 00 02 00 00 00",
 		"3d 01 03 00 01 00 00 00 01 00 00 00",
 	)
@@ -382,16 +381,19 @@ func TestZeroSizedImages(t *testing.T) {
 		{0, 0},
 		{1, 0},
 		{0, 1},
-		{1, 1},
 	}
 	for _, r := range testsizes {
 		img := image.NewRGBA(image.Rect(0, 0, r.w, r.h))
-		var buf bytes.Buffer
-		if err := Encode(&buf, img, nil); err != nil {
-			t.Errorf("encode w=%d h=%d: %v", r.w, r.h, err)
+		if err := Encode(io.Discard, img, nil); err == nil {
+			t.Errorf("encode w=%d h=%d: success (want error)", r.w, r.h)
+		}
+
+		enc, err := os.ReadFile(fmt.Sprintf("testdata/%vx%v.tiff", r.w, r.h))
+		if err != nil {
+			t.Error(err)
 			continue
 		}
-		if _, err := Decode(&buf); err != nil {
+		if _, err := Decode(bytes.NewReader(enc)); err == nil {
 			t.Errorf("decode w=%d h=%d: %v", r.w, r.h, err)
 		}
 	}
@@ -417,7 +419,7 @@ func TestLargeIFDEntry(t *testing.T) {
 }
 
 func TestInvalidPaletteRef(t *testing.T) {
-	contents, err := io.ReadFile(testdataDir + "invalid-palette-ref.tiff")
+	contents, err := ioutil.ReadFile(testdataDir + "invalid-palette-ref.tiff")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +431,7 @@ func TestInvalidPaletteRef(t *testing.T) {
 // benchmarkDecode benchmarks the decoding of an image.
 func benchmarkDecode(b *testing.B, filename string) {
 	b.Helper()
-	contents, err := io.ReadFile(testdataDir + filename)
+	contents, err := ioutil.ReadFile(testdataDir + filename)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -563,7 +565,7 @@ func appendIFD(b []byte, enc byteOrder, entries map[uint16]interface{}) []byte {
 				ifd = enc.AppendUint32(ifd, 0)
 			case 1:
 				ifd = enc.AppendUint16(ifd, v[0])
-				ifd = enc.AppendUint16(ifd, v[1])
+				ifd = enc.AppendUint16(ifd, 0)
 			default:
 				ifd = enc.AppendUint32(ifd, uint32(len(b)))
 				for _, e := range v {
@@ -594,4 +596,231 @@ func appendIFD(b []byte, enc byteOrder, entries map[uint16]interface{}) []byte {
 	b = append(b, ifd...)
 	b = enc.AppendUint32(b, 0)
 	return b
+}
+
+// ioReader wraps an io.Reader to hide any io.ReaderAt implementation,
+// forcing the tiff package to use the buffer code path.
+type ioReader struct {
+	io.Reader
+}
+
+// TestDecodeOOMIFDOffset tests that a TIFF with an IFD offset of 0xFFFFFFFF
+// does not cause an out-of-memory panic in buffer.fill.
+func TestDecodeOOMIFDOffset(t *testing.T) {
+	for _, endian := range []struct {
+		name   string
+		header []byte
+	}{
+		{"little-endian", []byte{'I', 'I', 42, 0, 0xff, 0xff, 0xff, 0xff}},
+		{"big-endian", []byte{'M', 'M', 0, 42, 0xff, 0xff, 0xff, 0xff}},
+	} {
+		t.Run(endian.name, func(t *testing.T) {
+			r := ioReader{bytes.NewReader(endian.header)}
+			_, err := Decode(r)
+			if err == nil {
+				t.Error("Decode with IFD offset 0xFFFFFFFF: got nil error, want non-nil")
+			}
+			r = ioReader{bytes.NewReader(endian.header)}
+			_, err = DecodeConfig(r)
+			if err == nil {
+				t.Error("DecodeConfig with IFD offset 0xFFFFFFFF: got nil error, want non-nil")
+			}
+		})
+	}
+}
+
+func TestDecodeTooLarge(t *testing.T) {
+	var tiffHeader = []byte{
+		'I', 'I', 42, 0, // Header
+		8, 0, 0, 0, // Offset of first IFD
+		4, 0, // Number of IFD entries (4)
+		// Entry 1: ImageWidth (256)
+		0, 1, // Tag 256
+		4, 0, // dtLong (4)
+		1, 0, 0, 0, // Count 1
+		0x00, 0x00, 0x00, 0x7f, // Value: 0x7f000000
+		// Entry 2: ImageLength (257)
+		1, 1, // Tag 257
+		4, 0, // dtLong (4)
+		1, 0, 0, 0, // Count 1
+		0x00, 0x00, 0x00, 0x7f, // Value: 0x7f000000
+		// Entry 3: StripOffsets (273)
+		0x11, 0x01, // Tag 273
+		4, 0, // dtLong (4)
+		1, 0, 0, 0, // Count 1
+		0, 0, 0, 0, // Value: 0
+		// Entry 4: StripByteCounts (279)
+		0x17, 0x01, // Tag 279
+		4, 0, // dtLong (4)
+		1, 0, 0, 0, // Count 1
+		0, 0, 0, 0, // Value: 0
+		0, 0, 0, 0, // Next IFD offset
+	}
+
+	_, err := DecodeConfig(bytes.NewReader(tiffHeader))
+	if err == nil {
+		t.Error("DecodeConfig: got nil error, want non-nil")
+	}
+	_, err = Decode(bytes.NewReader(tiffHeader))
+	if err == nil {
+		t.Fatal("Decode: got nil error, want non-nil")
+	}
+}
+
+// TestDecodeSliceOverflow tests that decoding a TIFF with a large strip offset
+// does not trigger a slice bounds panic in buffer.Slice.
+func TestDecodeSliceOverflow(t *testing.T) {
+	var tiffHeader = []byte{
+		'I', 'I', 42, 0, // Header
+		8, 0, 0, 0, // Offset of first IFD
+		4, 0, // Number of IFD entries (4)
+		// Entry 1: ImageWidth (256)
+		0, 1, // Tag 256
+		3, 0, // dtShort (3)
+		1, 0, 0, 0, // Count 1
+		1, 0, 0, 0, // Value: 1
+		// Entry 2: ImageLength (257)
+		1, 1, // Tag 257
+		3, 0, // dtShort (3)
+		1, 0, 0, 0, // Count 1
+		1, 0, 0, 0, // Value: 1
+		// Entry 3: StripOffsets (273)
+		0x11, 0x01, // Tag 273
+		4, 0, // dtLong (4)
+		1, 0, 0, 0, // Count 1
+		0xff, 0xff, 0xff, 0xff, // Value: 0xFFFFFFFF
+		// Entry 4: StripByteCounts (279)
+		0x17, 0x01, // Tag 279
+		4, 0, // dtLong (4)
+		1, 0, 0, 0, // Count 1
+		10, 0, 0, 0, // Value: 10
+		0, 0, 0, 0, // Next IFD offset
+	}
+
+	// Use ioReader to force the use of the buffer code path.
+	r := ioReader{bytes.NewReader(tiffHeader)}
+	_, err := Decode(r)
+	if err == nil {
+		t.Error("Decode: got nil error, want non-nil")
+	}
+}
+
+func TestTileSizeError(t *testing.T) {
+	enc := binary.BigEndian
+	data := newTIFF(enc)
+	data = appendIFD(data, enc, map[uint16]any{
+		tImageWidth:                uint32(100),
+		tImageLength:               uint32(100),
+		tTileWidth:                 uint32(1024),
+		tTileLength:                uint32(1025),
+		tTileOffsets:               []uint32{8},
+		tTileByteCounts:            []uint32{0},
+		tPhotometricInterpretation: uint16(pBlackIsZero),
+		tBitsPerSample:             uint16(8),
+	})
+
+	_, err := Decode(bytes.NewReader(data))
+	if want := "tile size exceeds image size"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Decode: got %v, want error containing %q", err, want)
+	}
+}
+
+func TestDecodeBlockDataSizeTooLarge(t *testing.T) {
+	t.Run("strip", func(t *testing.T) {
+		// 1x1 image, blockMaxDataSize = 1 * 1 * 8 = 8.
+		// StripByteCounts is set to 9.
+		enc := binary.BigEndian
+		data := newTIFF(enc)
+		data = appendIFD(data, enc, map[uint16]any{
+			tImageWidth:                uint32(1),
+			tImageLength:               uint32(1),
+			tStripOffsets:              []uint32{8},
+			tStripByteCounts:           []uint32{9},
+			tPhotometricInterpretation: uint16(pBlackIsZero),
+			tBitsPerSample:             uint16(8),
+		})
+
+		_, err := Decode(bytes.NewReader(data))
+		if want := "block data size too large"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("Decode: got %v, want error containing %q", err, want)
+		}
+	})
+
+	t.Run("tile", func(t *testing.T) {
+		// 16x16 image with 16x16 tiles.
+		// blockMaxDataSize = 16 * 16 * 8 = 2048.
+		// TileByteCounts is set to 2049.
+		enc := binary.BigEndian
+		data := newTIFF(enc)
+		data = appendIFD(data, enc, map[uint16]any{
+			tImageWidth:                uint32(16),
+			tImageLength:               uint32(16),
+			tTileWidth:                 uint32(16),
+			tTileLength:                uint32(16),
+			tTileOffsets:               []uint32{8},
+			tTileByteCounts:            []uint32{2049},
+			tPhotometricInterpretation: uint16(pBlackIsZero),
+			tBitsPerSample:             uint16(8),
+		})
+
+		_, err := Decode(bytes.NewReader(data))
+		if want := "block data size too large"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("Decode: got %v, want error containing %q", err, want)
+		}
+	})
+}
+
+func TestTiledPadding(t *testing.T) {
+	// This test uses a set of files with various color modes and bpp.
+	// Each contains a 15x15 image of a single black diagonal line on a white background,
+	// encoded with a tile size of 16x16.
+	//
+	// Verify that we correctly handle padding.
+	tests := []string{
+		"gray1",
+		"gray1-invert",
+		"gray8",
+		"gray8-invert",
+		"gray16",
+		"paletted1",
+		"paletted8",
+		"rgb8",
+		"rgb16",
+		"rgba8",
+		"rgba16",
+		"nrgba8",
+		"nrgba16",
+	}
+	for _, filename := range tests {
+		t.Run(filename, func(t *testing.T) {
+			f, err := os.Open("testdata/tiled-" + filename + ".tiff.bz2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			img, _, err := image.Decode(bzip2.NewReader(f))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			const wantx, wanty = 15, 15
+			bounds := img.Bounds()
+			if bounds.Dx() != wantx || bounds.Dy() != wantx {
+				t.Fatalf("Wrong image size: %dx%d, want %dx%d", bounds.Dx(), bounds.Dy(), wantx, wanty)
+			}
+
+			for y := range bounds.Dy() {
+				for x := range bounds.Dx() {
+					gotr, gotg, gotb, gota := img.At(x, y).RGBA()
+					var wantr, wantg, wantb, wanta uint32 = 0xffff, 0xffff, 0xffff, 0xffff
+					if x == y {
+						wantr, wantg, wantb, wanta = 0, 0, 0, 0xffff
+					}
+					if gotr != wantr || gotg != wantg || gotb != wantb || gota != wanta {
+						t.Fatalf("(x=%d, y=%d): got RGBA (%v, %v, %v, %v) want (%v, %v, %v, %v)", x, y, gotr, gotg, gotb, gota, wantr, wantg, wantb, wanta)
+					}
+				}
+			}
+		})
+	}
 }

@@ -42,8 +42,8 @@
     {
       "name": "golang.org/x/image",
       "SPDXID": "SPDXRef-Package-GoXImage",
-      "versionInfo": "v0.34.0",
-      "downloadLocation": "https://github.com/golang/image/tree/v0.34.0",
+      "versionInfo": "v0.45.0",
+      "downloadLocation": "https://github.com/golang/image/tree/v0.45.0",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
