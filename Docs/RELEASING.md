@@ -1,6 +1,6 @@
 # Release process
 
-GitHub Actions publishes stable Windows x64 releases from annotated semantic-version tags. The tagged commit must already contain the intended executable, matching release-test hash, documentation, notices, and SBOM metadata.
+GitHub Actions publishes stable Windows x64 releases from annotated semantic-version tags. The tagged commit must already contain the intended source, documentation, notices, and SBOM metadata.
 
 ## 1. Prepare the release commit
 
@@ -13,12 +13,6 @@ $env:GOPROXY = "off"
 $env:GOSUMDB = "off"
 $env:CGO_ENABLED = "0"
 go build -trimpath -ldflags="-s -w" -o smart-frame-sorter.exe ./src
-```
-
-Update the expected executable SHA-256 in `src/release_test.go` when it changes:
-
-```powershell
-(Get-FileHash .\smart-frame-sorter.exe -Algorithm SHA256).Hash.ToLowerInvariant()
 ```
 
 Set the SmartFrameSorter package `versionInfo` and document name in `sbom.spdx.json` to the release version. Update build metadata, notices, licenses, hashes, and documentation whenever their inputs change.

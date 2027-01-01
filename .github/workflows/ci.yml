@@ -51,5 +51,8 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Test
+        run: go test ./...
+
       - name: Build release executable
         run: go build -trimpath -ldflags="-s -w" -o smart-frame-sorter.exe ./src

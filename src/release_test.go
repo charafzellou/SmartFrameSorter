@@ -53,7 +53,6 @@ func TestReleaseComplianceArtifacts(t *testing.T) {
 	}
 
 	assertSHA256(t, filepath.Join(root, "release", "sources", "ffmpeg-8.1.2.tar.xz"), "464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c")
-	assertSHA256(t, filepath.Join(root, "smart-frame-sorter.exe"), "3f948c8cd0e87e0546074dfe16c6322a37d081745c5d2839690fb7789df97e57")
 	assertSHA256(t, filepath.Join(root, "ffmpeg", "ffmpeg.exe"), "b2cca40cc829dd19b5fcfe38b0377fd2ea47f3ca9e1ebcb1d1df74b5b041f0dc")
 	assertSHA256(t, filepath.Join(root, "ffmpeg", "ffprobe.exe"), "d26906fb99643693c1cc02cd62f982b1f4cf01ea89c965dd7eb2f1cdb5e20d16")
 }
